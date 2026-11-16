@@ -232,7 +232,12 @@ jobs:
       # run said nothing about whether the break was platform-specific.
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # The syntax gate needs Apple clang, not Apple Silicon. `macos-latest`
+        # is arm64; when that hosted pool failed to acquire a runner the whole
+        # run went red even though the compile was fine. Pin the Intel image
+        # for this warning gate; beacon-smoke-macos still builds the real
+        # arm64 artifact.
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install C++ toolchain and OpenSSL headers
