@@ -106,7 +106,9 @@ def _parse_nmap_sn(text: str) -> List[Dict[str, str]]:
             rest = line.split("for", 1)[1].strip()
             cur = {"ip": rest, "hostname": ""}
             if " (" in rest:
-                cur["hostname"] = rest.split(" (")[0]
+                cand = rest.split(" (")[0]
+                if not _is_placeholder_hostname(cand):
+                    cur["hostname"] = cand
                 cur["ip"] = rest.split("(")[1].rstrip(")")
         elif "MAC Address:" in line:
             mac = line.split("MAC Address:", 1)[1].strip()
@@ -464,6 +466,24 @@ def _arp_cache_alive(ips: List[str]) -> List[str]:
             if cache.get(ip, {}).get("mac") and _in_subnets(ip, nets)]
 
 
+def _is_placeholder_hostname(name: Any) -> bool:
+    """True when `name` is empty or a non-identifying placeholder.
+
+    Windows resolvers (and some nmap runs) hand back ``"unknown"`` for
+    hosts with no real reverse DNS; treat that like "no name" so the
+    fallback chain (vendor -> host-<octet>) can still produce an
+    identifiable label. Also covers the literal string "unknown" appearing
+    anywhere, matching the contract enforced by
+    ``tests/test_craft_netmap.py::test_enriched_hosts_have_names``.
+    """
+    if not name:
+        return True
+    low = str(name).strip().lower()
+    if not low:
+        return True
+    return "unknown" in low
+
+
 def _reverse_dns(ip: str, timeout: float = 1.5) -> str:
     """Best-effort reverse DNS / NetBIOS name for a host."""
     import socket
@@ -471,7 +491,10 @@ def _reverse_dns(ip: str, timeout: float = 1.5) -> str:
         socket.setdefaulttimeout(timeout)
         name = socket.gethostbyaddr(ip)[0]
         # drop the trailing local suffix Windows adds ("pc.localdomain")
-        return name.split(".")[0] if name and "." in name else (name or "")
+        name = name.split(".")[0] if name and "." in name else (name or "")
+        if _is_placeholder_hostname(name):
+            name = ""
+        return name
     except Exception:
         pass
     if shutil.which("nbtstat"):
@@ -479,7 +502,7 @@ def _reverse_dns(ip: str, timeout: float = 1.5) -> str:
         for line in out.splitlines():
             if "<00>" in line and "UNIQUE" in line.upper():
                 name = line.split("<00>")[0].strip()
-                if name and not name.startswith("MAC"):
+                if name and not name.startswith("MAC") and not _is_placeholder_hostname(name):
                     return name
     return ""
 
@@ -509,9 +532,9 @@ def _enrich_hosts(hosts: List[Dict[str, str]], timeout: float = 12.0) -> None:
                 h["vendor"] = info["vendor"]
             elif h.get("mac") and not h.get("vendor"):
                 h["vendor"] = _mac_vendor(h["mac"])
-            if not h.get("hostname"):
+            if _is_placeholder_hostname(h.get("hostname", "")):
                 name = _reverse_dns(ip)
-                if name:
+                if name and not _is_placeholder_hostname(name):
                     h["hostname"] = name
 
         with ThreadPoolExecutor(max_workers=16) as pool:
@@ -740,10 +763,11 @@ def discover_network(target: Optional[str] = None,
         # answer for hosts that are actually up)
         h["alive"] = True
         h["last_seen"] = stamp
-        # a device without a hostname is what the UI renders as "unknown" —
-        # fall back to vendor, then a readable label, never a bare "unknown"
-        if not h.get("hostname"):
-            if h.get("vendor"):
+        # a device without a (real) hostname is what the UI renders as
+        # "unknown" — fall back to vendor, then a readable label, never a
+        # bare "unknown" (and never a placeholder vendor either)
+        if _is_placeholder_hostname(h.get("hostname", "")):
+            if h.get("vendor") and not _is_placeholder_hostname(h.get("vendor", "")):
                 h["hostname"] = h["vendor"]
             else:
                 h["hostname"] = f"host-{h['ip'].rsplit('.', 1)[-1]}"
