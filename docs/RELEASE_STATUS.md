@@ -75,11 +75,11 @@ received an unterminated quote. The dispatcher now takes the whole argument
 
 1. **Code signing is absent.** Windows SmartScreen shows an unknown-publisher
    warning; this limitation is stated in the root README next to the installers.
-2. **Clean-machine installer smoke is not automated.** `install/install.ps1`
-   now validates the extracted archive *before* replacing an existing install,
-   so a truncated download can no longer leave the operator with neither
-   version. No CI job installs and launches the packaged app on a clean VM for
-   each OS.
+2. **Clean-machine installer smoke is now automated in CI** via the new
+   `installer-smoke` job (Linux + Windows runners): it runs the real one-liner
+   end-to-end (download → archive verify → lean copy → venv → launchers) and
+   checks `phantom --version`. Source-level contracts remain in
+   `tests/test_install_packaging.py`.
 3. **Cross-compilation is implemented but not exercised both ways in CI.**
    Windows→Linux (Kali WSL) and Linux→Windows (MinGW) exist in the builder; CI
    builds each OS on its own runner instead of testing both cross directions.
