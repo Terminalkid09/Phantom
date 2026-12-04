@@ -858,3 +858,43 @@ jobs:
             sleep $((attempt * 10))
           done
           exit 1
+
+  installer-smoke:
+    # Real end-to-end install on a clean runner: runs the actual one-liner
+    # (download -> verify archive -> lean copy -> venv -> launchers) instead
+    # of the source-level contracts in tests/test_install_packaging.py. This
+    # is the gate that used to be "not automated" (RELEASE_STATUS gate 2).
+    runs-on: ${{ matrix.os }}
+    needs: lint-and-test
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Set up Python (host, for the version check)
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+      - name: Install on Linux/macOS
+        if: runner.os != 'Windows'
+        env:
+          PHANTOM_BRANCH: ${{ github.ref_name }}
+        run: |
+          set -eu
+          curl -fsSL https://raw.githubusercontent.com/Terminalkid09/Phantom/${PHANTOM_BRANCH}/install/install.sh | sh
+          "$HOME/.phantom/.venv/bin/python" -m phantom.main --version
+          test -x "$HOME/.local/bin/phantom"
+          "$HOME/.local/bin/phantom" --version
+      - name: Install on Windows
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          PHANTOM_BRANCH: ${{ github.ref_name }}
+        run: |
+          $env:PHANTOM_BRANCH = "${{ github.ref_name }}"
+          irm https://raw.githubusercontent.com/Terminalkid09/Phantom/$env:PHANTOM_BRANCH/install/install.ps1 | iex
+          $dest = Join-Path $env:LOCALAPPDATA "Phantom"
+          $py = Join-Path $dest ".venv\Scripts\python.exe"
+          & $py -m phantom.main --version
+          $launcher = Join-Path $dest "phantom.cmd"
+          if (Test-Path $launcher) { & $launcher --version }
