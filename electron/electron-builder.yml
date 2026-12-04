@@ -1,5 +1,6 @@
 appId: com.phantom.framework
 productName: Phantom
+homepage: https://github.com/Terminalkid09/Phantom
 artifactName: Phantom-${version}-${os}-${arch}.${ext}
 directories:
   output: dist-release

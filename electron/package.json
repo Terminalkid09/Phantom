@@ -3,6 +3,7 @@
   "version": "3.0.1",
   "description": "Phantom Offensive Security Framework — Electron Desktop App",
   "author": "Terminalkid09",
+  "homepage": "https://github.com/Terminalkid09/Phantom",
   "license": "MIT",
   "main": "dist-electron/main.js",
   "scripts": {
