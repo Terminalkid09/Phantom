@@ -2,6 +2,14 @@ import argparse
 import os
 import sys
 
+# Allow running as a script (`python phantom/main.py`) in addition to
+# `python -m phantom.main`: when invoked as a script, Python puts the
+# script's own directory on sys.path, not its parent, so `import phantom`
+# would otherwise fail for the installed launchers.
+_pkg_parent = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _pkg_parent not in sys.path:
+    sys.path.insert(0, _pkg_parent)
+
 from phantom.core.shell import PhantomShell
 from rich.console import Console
 
