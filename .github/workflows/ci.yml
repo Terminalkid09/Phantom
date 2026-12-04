@@ -878,7 +878,7 @@ jobs:
       - name: Install on Linux/macOS
         if: runner.os != 'Windows'
         env:
-          PHANTOM_BRANCH: ${{ github.ref_name }}
+          PHANTOM_BRANCH: ${{ github.event.pull_request.head.ref || github.head_ref || github.ref_name }}
         run: |
           set -eu
           curl -fsSL https://raw.githubusercontent.com/Terminalkid09/Phantom/${PHANTOM_BRANCH}/install/install.sh | sh
@@ -889,9 +889,9 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell
         env:
-          PHANTOM_BRANCH: ${{ github.ref_name }}
+          PHANTOM_BRANCH: ${{ github.event.pull_request.head.ref || github.head_ref || github.ref_name }}
         run: |
-          $env:PHANTOM_BRANCH = "${{ github.ref_name }}"
+          $env:PHANTOM_BRANCH = "${{ github.event.pull_request.head.ref || github.head_ref || github.ref_name }}"
           irm https://raw.githubusercontent.com/Terminalkid09/Phantom/$env:PHANTOM_BRANCH/install/install.ps1 | iex
           $dest = Join-Path $env:LOCALAPPDATA "Phantom"
           $py = Join-Path $dest ".venv\Scripts\python.exe"
