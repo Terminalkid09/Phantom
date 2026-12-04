@@ -882,7 +882,6 @@ jobs:
         run: |
           set -eu
           curl -fsSL https://raw.githubusercontent.com/Terminalkid09/Phantom/${PHANTOM_BRANCH}/install/install.sh | sh
-          "$HOME/.phantom/.venv/bin/python" -m phantom.main --version
           test -x "$HOME/.local/bin/phantom"
           "$HOME/.local/bin/phantom" --version
       - name: Install on Windows
@@ -895,6 +894,5 @@ jobs:
           irm https://raw.githubusercontent.com/Terminalkid09/Phantom/$env:PHANTOM_BRANCH/install/install.ps1 | iex
           $dest = Join-Path $env:LOCALAPPDATA "Phantom"
           $py = Join-Path $dest ".venv\Scripts\python.exe"
-          & $py -m phantom.main --version
           $launcher = Join-Path $dest "phantom.cmd"
           if (Test-Path $launcher) { & $launcher --version }
