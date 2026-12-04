@@ -71,7 +71,8 @@ def _await_beacon_id(bid: str, timeout: float = _HANDOFF_WAIT_SECONDS,
     return None
 
 def build_c2_banner():
-    return r"""
+    from phantom.version import __version__
+    return f"""
 [bold magenta]
   ██████╗ ██╗  ██╗ █████╗ ███╗  ██╗████████╗ ██████╗ ███╗  ███╗
   ██╔══██╗██║  ██║██╔══██╗████╗ ██║╚══██╔══╝██╔═══██╗████╗████║
@@ -81,7 +82,7 @@ def build_c2_banner():
   ╚═╝     ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚══╝   ╚═╝    ╚═════╝ ╚═╝     ╚═╝
 [/bold magenta]
   [dim]──────────────────────────────────────────────────────────[/dim]
-  [bold magenta]PHANTOM.C2 — Command & Control[/bold magenta]  [dim]v3.0.0[/dim]
+  [bold magenta]PHANTOM.C2 — Command & Control[/bold magenta]  [dim]v{__version__}[/dim]
   [dim]Secure Encrypted Asynchronous Communications[/dim]
 """
 
@@ -901,7 +902,8 @@ class C2Shell(cmd.Cmd):
                           "prerequisite that unlocks them.[/dim]")
         console.print("[dim]Type 'help <command>' for details, "
                       "'beacon-help' for the raw agent command list.[/dim]")
-        console.print(f"[dim]PHANTOM.C2 v3.0.0 — {_c2_elapsed()} since session start[/dim]")
+        from phantom.version import __version__
+        console.print(f"[dim]PHANTOM.C2 v{__version__} — {_c2_elapsed()} since session start[/dim]")
 
     def do_beacon_help(self, arg):
         """beacon-help - list commands supported by the C++ beacon agent"""

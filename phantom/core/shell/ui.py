@@ -327,6 +327,7 @@ def build_banner() -> str:
     import sys
     import platform
     from datetime import datetime
+    from phantom.version import __version__
 
     python_ver = sys.version.split()[0]
     os_info = platform.system() + " " + platform.release()
@@ -345,7 +346,7 @@ def build_banner() -> str:
   ╚═╝     ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚══╝   ╚═╝    ╚═════╝ ╚═╝     ╚═╝
 [/bold red]
   [dim]──────────────────────────────────────────────────────────────────────────────[/dim]
-  [bold white]Offensive Security Framework[/bold white]  [dim]v3.0.0[/dim]
+  [bold white]Offensive Security Framework[/bold white]  [dim]v{__version__}[/dim]
   [cyan]Python[/cyan] [dim]{python_ver}[/dim]   [cyan]OS[/cyan] [dim]{os_info}[/dim]   [cyan]Time[/cyan] [dim]{now}[/dim]
   [dim]──────────────────────────────────────────────────────────────────────────────[/dim]
   [dim]Use 'help' for commands. Use responsibly and legally.[/dim]
@@ -357,6 +358,7 @@ def build_banner_compact() -> str:
     import sys
     import platform
     from datetime import datetime
+    from phantom.version import __version__
 
     python_ver = sys.version.split()[0]
     os_info = platform.system() + " " + platform.release()
@@ -366,7 +368,7 @@ def build_banner_compact() -> str:
 [bold cyan]█▀▀ ██║██╔══██╗████╗ ██║╚══██╔══╝██╔═══██╗████╗████║[/bold cyan]
 [bold bright_cyan]██║  ██║███████║██╔██╗██║   ██║   ██║   ██║██╔████╔██║[/bold bright_cyan]
 [bold bright_white]╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝   ╚═╝    ╚═════╝ ╚═╝     ╚═╝[/bold bright_white]
-  [dim]v3.0.0 · Offensive Security Framework · {now}[/dim]
+  [dim]v{__version__} · Offensive Security Framework · {now}[/dim]
 """
 
 

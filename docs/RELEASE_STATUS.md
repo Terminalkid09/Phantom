@@ -1,9 +1,19 @@
-# Release status — v3.0.0 (`main` and `dev`)
+# Release status — v3.0.1 (`main` and `dev`)
 
-Snapshot: **2026-11-13**, `main` and `dev` at the documentation head. This is
-the single current statement of what has been PROVEN. A green claim is repeated
-here only with the evidence that produced it; anything else is named as
-unverified.
+Snapshot: **2026-12-04**. v3.0.0 was the feature release; **v3.0.1 is the
+desktop patch** that fixes the packaged-backend startup and the installer
+path. This is the single current statement of what has been PROVEN. A green
+claim is repeated here only with the evidence that produced it; anything else
+is named as unverified.
+
+## v3.0.1 delta
+
+| Area | Level | Evidence |
+| --- | --- | --- |
+| Packaged backend startup | Built + run | The MSI/NSIS package now carries `app.asar`, `python3XX.dll` and `base_library.zip`; a packaged build refuses to spawn a backend whose runtime is incomplete and reports the missing files in the UI and in `%APPDATA%\phantom-electron\backend.log`. |
+| Readiness retry | Built + run | A 45 s startup window, and a timeout is no longer cached, so a slow antivirus scan cannot leave the session in `API disconnected`. |
+| Tool install | Unit + API | `install-tool` accepts only package names (no shell metacharacters, no path traversal) and runs the `winget`/`scoop` hint the registry advertises instead of falling back to `pip install nmap`. |
+| Auto-mode refusal text | Unit + API | An unscoped run still refuses before starting (fail-closed), and the cause and remedy now reach the event stream instead of only backend stdout. |
 
 ## Verification levels
 
@@ -14,7 +24,7 @@ unverified.
 | **Endpoint** | Executed on a real, operator-owned machine. |
 | **Reported** | Operator ran it outside the repository; the result is recorded here but no log is attached. |
 
-## Verified today
+## Verified for 3.0.0
 
 | Area | Level | Evidence |
 | --- | --- | --- |

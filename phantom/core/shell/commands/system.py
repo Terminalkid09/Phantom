@@ -12,6 +12,7 @@ from phantom.core.shell.ui import (
     print_transport_status,
 )
 from phantom.utils.notifier import notifier
+from phantom.version import __version__
 
 
 def _print_unlisted_commands(covered) -> None:
@@ -198,10 +199,10 @@ def cmd_help(shell, arg: str):
     try:
         from phantom.core.c2_server import c2_state
         n_beacons = len(c2_state.get_beacons())
-        _sh.console.print(f"[dim]Phantom v3.0.0 — beacons: {n_beacons} — "
+        _sh.console.print(f"[dim]Phantom v{__version__} — beacons: {n_beacons} — "
                       f"{_engagement_elapsed()} since session start[/]")
     except Exception:
-        _sh.console.print("[dim]Phantom v3.0.0[/]")
+        _sh.console.print(f"[dim]Phantom v{__version__}[/]")
     _sh.console.print()
 
 

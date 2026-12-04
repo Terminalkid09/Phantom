@@ -6,13 +6,14 @@ from unittest.mock import patch
 
 from phantom.core.session import session
 from phantom.core import shell as SH
+from phantom.version import __version__
 
 
 class TestBanner:
     def test_banner_has_art_and_wordmark(self):
         banner = SH.build_banner()
         assert "██████╗" in banner             # wordmark start
-        assert "v3.0.0" in banner
+        assert f"v{__version__}" in banner
         assert "Offensive Security Framework" in banner
 
     def test_banner_clean_wordmark_no_mascot(self):
@@ -32,7 +33,7 @@ class TestBanner:
 
     def test_banner_compact(self):
         banner = SH.build_banner_compact()
-        assert "v3.0.0" in banner
+        assert f"v{__version__}" in banner
         assert len(banner) < len(SH.build_banner())
 
 

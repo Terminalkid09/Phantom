@@ -4,6 +4,51 @@ All notable changes to Phantom.
 
 ---
 
+## [3.0.1] — 2026-12-04
+
+Patch release for the desktop client. The 3.0.0 installers could ship a
+backend that exits on launch, and the error screen could not say why.
+
+### Fixed
+
+- **The packaged backend now starts, or the app says exactly what is
+  missing.** The 3.0.0 desktop package could be assembled without
+  `app.asar`, `python3XX.dll` and `base_library.zip`; Electron then spawned a
+  backend that died with the PyInstaller message `Failed to load Python DLL`. A
+  packaged build now checks the interpreter DLL and `base_library.zip` before
+  spawning, keeps the backend stderr in `%APPDATA%\phantom-electron\backend.log`,
+  shows the real cause in the UI, and offers **Restart backend** instead of a
+  dead `Retry` that only reloaded the page.
+- **A backend timeout is no longer cached.** The first Windows launch can spend
+  tens of seconds in an antivirus scan of the fresh backend; the old readiness
+  promise cached a single `false` and every later request failed with `API
+  disconnected` for the rest of the session. The wait is now 45 s and a timeout
+  is retried on the next request.
+- **The install endpoint validates the tool name.** The name was interpolated
+  into a `shell=True` command line, so `../x` reached `apt-get install` and a
+  name containing a shell metacharacter would have been executed. Only plain
+  package names are accepted now (`nmap`, `python3-pip`, `Insecure.Nmap`).
+- **Windows installs honour `winget` and `scoop`.** The registry emits `winget
+  install …` for Windows-only tools, but the installer only understood
+  apt/choco/pip and fell back to `pip install nmap` — a package that does not
+  exist. The advertised manager is now the one that runs.
+- **A preflight refusal names its cause in the event stream.** Auto-mode
+  correctly refused an unscoped run, but the Electron panel only saw "blocked
+  before start (prerequisite missing)" with `missing: []`; the reason and the
+  remedy stayed on backend stdout. They are now an `error` event, and an error
+  without a capability no longer renders as `[ERROR] None: …`.
+
+### Release engineering
+
+- Desktop targets: NSIS `.exe` and MSI `.msi` on Windows, `.dmg` on macOS,
+  `.AppImage` and `.deb` on Linux. The release workflow smoke-tests the built
+  backend, verifies that the installer contains `app.asar` and a complete
+  PyInstaller runtime, and publishes `SHA256SUMS.txt` next to the assets.
+- The Windows MSI uses a stable `upgradeCode` (`68A030CF-F400-5257-B838-1821F7E1C747`)
+  so a 3.0.1 install upgrades 3.0.0 instead of sitting beside it.
+
+---
+
 ## [3.0.0] — 2026-11-13
 
 Release cut from the audit of 5 Nov 2026 and completed with the verification

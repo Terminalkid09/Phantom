@@ -12,6 +12,6 @@ update ``electron/package.json`` in the same commit — ``tests/
 test_version_single_source.py`` fails if the two drift apart.
 """
 
-__version__ = "3.0.0"
+__version__ = "3.0.1"
 
 __all__ = ["__version__"]

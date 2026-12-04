@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.0.0-red.svg" alt="Version 3.0.0" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.0.1-red.svg" alt="Version 3.0.1" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="MIT License" /></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10+-blue.svg" alt="Python 3.10+" /></a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20Android%20%7C%20macOS-lightgrey.svg" alt="Platforms" />
@@ -39,8 +39,13 @@ Phantom also includes a **React + TypeScript Electron desktop app** (`electron/`
 [![Linux](https://img.shields.io/badge/Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black)](https://github.com/Terminalkid09/Phantom/releases/latest)
 
 Installers are produced by the **Electron Release** workflow for Windows
-(NSIS `.exe`), macOS (`.dmg`) and Linux (`.AppImage`). They are **not
-code-signed**: Windows SmartScreen will show an unknown-publisher warning.
+(NSIS `.exe` and MSI `.msi`), macOS (`.dmg`) and Linux (`.AppImage` and
+`.deb`). They are **not code-signed**: Windows SmartScreen will show an
+unknown-publisher warning.
+
+On Debian/Ubuntu, use `sudo apt install ./Phantom-3.0.1-linux-x64.deb` so apt
+resolves the Electron runtime dependencies. The MSI is intended for managed
+Windows deployments and installs per machine.
 
 Release state and verification levels: [docs/RELEASE_STATUS.md](docs/RELEASE_STATUS.md).
 
@@ -1081,9 +1086,9 @@ curl -fsSL https://raw.githubusercontent.com/Terminalkid09/Phantom/main/install/
 
 Both installers: download the repo tarball and install only what a run needs (the `phantom` package, `setup.py`, `MANIFEST.in`, `requirements.txt` — not `docs/`, `tests/`, the Electron app or `data/`) into `%LOCALAPPDATA%\Phantom` / `~/.phantom`, create a private venv, write the `phantom` / `phantom.c2` / `phantom.auto` launchers into the **user** PATH. **No admin, no registry beyond HKCU, nothing silent** — re-running refreshes in place.
 
-They install the **`dev`** branch by default (the integration line); the released **v3.0.0** line is `main`. Set `PHANTOM_BRANCH=main` to install the release, and `PHANTOM_FULL_TREE=1` restores the old whole-tree copy.
+They install the **`dev`** branch by default (the integration line); the released **v3.0.1** line is `main`. Set `PHANTOM_BRANCH=main` to install the release, and `PHANTOM_FULL_TREE=1` restores the old whole-tree copy.
 
-**Integrity, stated honestly:** the download is verified to be a gzip/tar archive of the expected branch that actually contains `phantom/main.py`, `requirements.txt` and `setup.py` — three checks that a truncated download or a captive-portal HTML page fails. It is **not** a signed release and there is no published checksum for a branch tarball, so for provenance fetch a tag and read the commit: `git clone --branch v3.0.0 https://github.com/Terminalkid09/Phantom`.
+**Integrity, stated honestly:** the download is verified to be a gzip/tar archive of the expected branch that actually contains `phantom/main.py`, `requirements.txt` and `setup.py` — three checks that a truncated download or a captive-portal HTML page fails. It is **not** a signed release and there is no published checksum for a branch tarball, so for provenance fetch a tag and read the commit: `git clone --branch v3.0.1 https://github.com/Terminalkid09/Phantom`.
 
 Package paths: `pip install -e .` and `pip install -r requirements.txt` install the **same** dependency set, because `setup.py` reads `requirements.txt` instead of keeping a second copy (`tests/test_dependency_manifests.py` pins it).
 
@@ -1352,7 +1357,7 @@ phantom/                        # repository root
 │   └── bt_scan.h               # Bluetooth scanning
 ├── electron/                   # React + Vite + TypeScript desktop app
 ├── data/                       # Sessions, cache, certs, wordlists
-├── tests/                      # 456 test files
+├── tests/                      # 458 test files
 ├── Dockerfile                  # Multi-stage Kali-based build
 ├── docker-compose.yml          # One-command deployment
 └── .env.example                # External API template
