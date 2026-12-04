@@ -21,6 +21,7 @@ extraResources:
 win:
   target:
     - nsis
+    - msi
   executableName: Phantom
   icon: electron/assets/icon.ico
 mac:
@@ -30,10 +31,22 @@ mac:
 linux:
   target:
     - AppImage
+    - deb
+  category: Security
+  synopsis: Offensive security framework with cross-platform C2 and offline auto-mode
+  description: Phantom is an open-source red-team framework with a cross-platform C2, 12 pentest modules and an offline auto-mode. This package contains the Electron desktop client and its local Python backend.
+  maintainer: Terminalkid09 <terminalkid09@users.noreply.github.com>
   icon: electron/assets/icon.png
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
+msi:
+  # Stable across releases: changing it breaks MSI upgrades.
+  upgradeCode: 68A030CF-F400-5257-B838-1821F7E1C747
+  perMachine: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  runAfterFinish: true
 publish: null

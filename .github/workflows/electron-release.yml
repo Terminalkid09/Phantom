@@ -49,6 +49,53 @@ jobs:
         run: |
           python -m PyInstaller --clean --noconfirm phantom/api/phantom-backend-onedir.spec
 
+      # The onedir tree is only useful if its interpreter DLLs are present.
+      # A missing python3XX.dll used to reach the release unnoticed; this smoke
+      # test fails the build instead of shipping a backend that exits on launch.
+      - name: Smoke-test backend executable
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os, socket, subprocess, time
+          from pathlib import Path
+
+          exe = Path("dist/phantom-backend") / (
+              "phantom-backend.exe" if os.name == "nt" else "phantom-backend"
+          )
+          if not exe.is_file():
+              raise SystemExit(f"missing backend executable: {exe}")
+
+          proc = subprocess.Popen(
+              [str(exe), "--port", "9988"],
+              stdout=subprocess.PIPE,
+              stderr=subprocess.STDOUT,
+              text=True,
+          )
+          try:
+              deadline = time.time() + 45
+              while time.time() < deadline:
+                  if proc.poll() is not None:
+                      output = proc.stdout.read() if proc.stdout else ""
+                      raise SystemExit(
+                          f"backend exited with {proc.returncode}:\n{output}"
+                      )
+                  try:
+                      with socket.create_connection(("127.0.0.1", 9988), timeout=1):
+                          print("backend is listening on 127.0.0.1:9988")
+                          break
+                  except OSError:
+                      time.sleep(0.5)
+              else:
+                  raise SystemExit("backend did not listen on 127.0.0.1:9988")
+          finally:
+              if proc.poll() is None:
+                  proc.terminate()
+                  try:
+                      proc.wait(timeout=10)
+                  except subprocess.TimeoutExpired:
+                      proc.kill()
+          PY
+
       # Upload the onedir tree as-is. The artifact service packages it, and
       # download-artifact extracts it straight into electron/backend, which is
       # the layout electron-builder's extraResources expects.
@@ -106,15 +153,52 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # Do not upload win-unpacked/ or builder-debug.yml: only the three
-      # installer families belong on the public release.
+      # A fresh package must contain the Electron app archive and an onedir
+      # backend with its Python runtime. This catches a partial build before it
+      # becomes a release asset.
+      - name: Verify packaged app and backend
+        working-directory: electron
+        shell: bash
+        run: |
+          python - <<'PY'
+          import sys
+          from pathlib import Path
+
+          root = Path("dist-release")
+          asars = list(root.rglob("app.asar"))
+          if not asars:
+              raise SystemExit("no app.asar in dist-release; Electron package is incomplete")
+
+          backends = [
+              p for p in root.rglob("phantom-backend*")
+              if p.is_file() and p.name in ("phantom-backend", "phantom-backend.exe")
+          ]
+          if not backends:
+              raise SystemExit("no phantom-backend executable in dist-release")
+
+          backend = backends[0]
+          internal = backend.parent / "_internal"
+          if not (internal / "base_library.zip").is_file():
+              raise SystemExit(f"backend runtime is incomplete: {internal / 'base_library.zip'} missing")
+          if sys.platform == "win32" and not any(internal.glob("python*.dll")):
+              raise SystemExit(f"backend Python DLL is missing in {internal}")
+
+          print(f"app.asar: {asars[0]}")
+          print(f"backend: {backend}")
+          print("packaged backend runtime: ok")
+          PY
+
+      # Do not upload win-unpacked/ or builder-debug.yml: only the installer
+      # formats belong on the public release.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: phantom-${{ runner.os }}-installer
           path: |
             electron/dist-release/*.exe
+            electron/dist-release/*.msi
             electron/dist-release/*.dmg
             electron/dist-release/*.AppImage
+            electron/dist-release/*.deb
           if-no-files-found: error
 
   release:
