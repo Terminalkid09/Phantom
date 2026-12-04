@@ -329,11 +329,24 @@ def _rewrite_wsl(cmd: str) -> str:
     return cmd
 
 
+# A package name, not a shell fragment. The installer builds a command LINE
+# and runs it with shell=True, so an unvalidated name was command injection
+# (`nmap; calc`) and path-traversal into apt (`../x`). Windows package ids
+# (``Insecure.Nmap``) and Python names (``python3-pip``) still pass.
+_INSTALL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
+
+
+def is_valid_tool_name(tool: str) -> bool:
+    """True when `tool` is a plain package name this installer may run."""
+    return bool(_INSTALL_NAME_RE.match(tool or ""))
+
+
 def install_tool(tool: str, timeout: int = 420) -> dict:
     """Install a missing tool in the CURRENT backend environment.
 
-    Builds the platform-appropriate install command (apt / brew / choco /
-    pip) from `tool_install_hint`, routes apt through the WSL toolbox as
+    Builds the platform-appropriate install command (apt / winget / brew /
+    choco / scoop / pip) from `tool_install_hint`, routes apt through the WSL
+    toolbox as
     ROOT when the tool lives there on Windows (WSL root needs no password
     even when the distro default user is not root — without `-u root` a
     non-root default user gets permission denied on /var/lib/dpkg), and
@@ -346,6 +359,11 @@ def install_tool(tool: str, timeout: int = 420) -> dict:
     # into the Linux branch, which then executed the raw `sudo apt-get ...`
     # candidate. On Windows 11 24H2 a disabled native sudo.exe prints
     # "Sudo è disabilitato in questo computer..." and the install dies.
+    if not is_valid_tool_name(tool):
+        return {"ok": False, "command": "",
+                "output": (f"invalid tool name {tool!r}: expected a package "
+                           f"name such as 'nmap' or 'python3-pip'")}
+
     import sys as _sys_mod
     if _sys_mod.platform.startswith("win"):
         sys_os = "windows"
@@ -420,6 +438,12 @@ def install_tool(tool: str, timeout: int = 420) -> dict:
             if not res["ok"] and "no installed distributions" in res["output"].lower():
                 res = _run(f"{sys.executable} -m pip install --user {pkg}")
             return res
+        # The registry emits `winget install …` for Windows-only tools (nmap,
+        # for one). Without this branch the hint was ignored and the fallback
+        # ran `pip install nmap` — a package that does not exist.
+        winget = _pick(("winget",))
+        if winget:
+            return _run(winget)
         pip = _pick(("pip",))
         if pip:
             pkg = pip.replace("pip install", "").strip() or tool
@@ -441,6 +465,9 @@ def install_tool(tool: str, timeout: int = 420) -> dict:
                 res["output"] += ("\n[elevated retry failed] " +
                                   res2["output"][-800:])
             return res
+        scoop = _pick(("scoop",))
+        if scoop:
+            return _run(scoop)
         # no hint: try a user-scope pip install of the tool name
         return _run(f"{sys.executable} -m pip install --user {tool}")
     elif sys_os == "darwin":

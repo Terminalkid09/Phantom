@@ -1807,8 +1807,10 @@ async def backend_install_tool(request: web.Request) -> web.Response:
     tool = str(body.get("tool", "")).strip().lower()
     if not tool:
         return _error("Missing tool")
+    from phantom.core.executor import install_tool, is_valid_tool_name
+    if not is_valid_tool_name(tool):
+        return _error(f"invalid tool name: {tool!r}", 400)
     try:
-        from phantom.core.executor import install_tool
         res = install_tool(tool)
         return _json({"ok": res.get("ok"), "tool": tool,
                       "command": res.get("command", ""),
@@ -3211,6 +3213,10 @@ async def toolchain_post(request: web.Request) -> web.Response:
     tool = str(body.get("tool", "")).strip()
     if not tool:
         return _json({"ok": False, "message": "tool is required"}, 400)
+    from phantom.core.executor import is_valid_tool_name
+    if not is_valid_tool_name(tool):
+        return _json({"ok": False,
+                      "message": f"invalid tool name: {tool!r}"}, 400)
     env = tc.detect_env()
     if not body.get("confirm"):
         return _json({
