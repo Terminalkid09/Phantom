@@ -17,7 +17,19 @@ const API_PORT = 9876
 // Phantom-owned port, strict in vite.config.ts, shared with E2E.
 const DEV_PORT = Number(process.env.PHANTOM_DEV_PORT || 5178)
 const DEV_URL = `http://127.0.0.1:${DEV_PORT}`
-const isDev = !app.isPackaged || process.env.NODE_ENV === 'development'
+// `app.isPackaged` is the only reliable switch: a packaged app launched from
+// a shell that happens to export NODE_ENV=development must still use the
+// bundled backend, not the Python source tree.
+const isDev = !app.isPackaged
+
+interface ApiStatus {
+  state: 'ready' | 'error' | 'exited'
+  detail?: string
+  code?: number | null
+}
+
+let lastApiStatus: ApiStatus | null = null
+let apiStderrTail = ''
 
 /** App icon path: works in dev (electron/assets) and packaged (asar —
  *  electron-builder ships electron/assets/icon256.png per the files list,
@@ -37,6 +49,61 @@ function iconPath(): string | undefined {
 
 function getApiUrl(): string {
   return `http://127.0.0.1:${API_PORT}`
+}
+
+function emitApiStatus(status: ApiStatus): void {
+  lastApiStatus = status
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('api-status', status)
+    }
+  } catch { /* the window may be closing */ }
+}
+
+function appendBackendLog(line: string): void {
+  try {
+    const dir = app.getPath('userData')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.appendFileSync(path.join(dir, 'backend.log'), `${new Date().toISOString()} ${line}\n`)
+  } catch { /* logging must never break startup */ }
+}
+
+/** The UI sees the last stderr lines, not just an exit code. The PyInstaller
+ *  bootloader writes a missing python3XX.dll there, which is the actual cause
+ *  of the packaged-backend failure the operator needs to see. */
+function backendDetail(fallback: string): string {
+  const tail = apiStderrTail.trim()
+  const logPath = path.join(app.getPath('userData'), 'backend.log')
+  return `${fallback}${tail ? `\n\n${tail}` : ''}\n\nLog: ${logPath}`
+}
+
+/** Windows onedir builds need the interpreter DLL and base_library.zip next to
+ *  the executable. Checking them before spawn turns an opaque "code 1" into an
+ *  actionable message; antivirus quarantine is a common cause in the field. */
+function missingPackagedBackend(command: string): string[] {
+  const missing: string[] = []
+  if (!existsSync(command)) missing.push(command)
+  if (process.platform !== 'win32') return missing
+
+  const internal = path.join(path.dirname(command), '_internal')
+  if (!existsSync(internal)) {
+    missing.push(internal)
+    return missing
+  }
+  let names: string[] = []
+  try {
+    names = fs.readdirSync(internal)
+  } catch {
+    missing.push(internal)
+    return missing
+  }
+  if (!names.some((name) => /^python\d+\.dll$/i.test(name))) {
+    missing.push(path.join(internal, 'python3*.dll'))
+  }
+  if (!existsSync(path.join(internal, 'base_library.zip'))) {
+    missing.push(path.join(internal, 'base_library.zip'))
+  }
+  return missing
 }
 
 // Content-Security-Policy for the renderer. The UI is a single local
@@ -104,12 +171,16 @@ function auditIpc(method: string, endpoint: string): void {
 // panel starts with "TypeError: fetch failed" until the user refreshes.
 let apiReadyPromise: Promise<boolean> | null = null
 
-function waitForApiReady(timeoutMs = 20000): Promise<boolean> {
+function waitForApiReady(timeoutMs = 45000): Promise<boolean> {
   if (apiReadyPromise) return apiReadyPromise
   apiReadyPromise = (async () => {
     const deadline = Date.now() + timeoutMs
     while (Date.now() < deadline) {
-      if (!apiProcess) return false
+      if (!apiProcess) {
+        // no backend to wait for: a later request must be allowed to retry
+        apiReadyPromise = null
+        return false
+      }
       try {
         const controller = new AbortController()
         const t = setTimeout(() => controller.abort(), 1200)
@@ -119,10 +190,17 @@ function waitForApiReady(timeoutMs = 20000): Promise<boolean> {
         clearTimeout(t)
         // ANY http answer (even 401) means the server is up — auth is
         // applied by the caller; readiness only needs a listener.
-        if (res.status > 0) return true
+        if (res.status > 0) {
+          lastApiStatus = { state: 'ready' }
+          return true
+        }
       } catch { /* not up yet */ }
       await new Promise((r) => setTimeout(r, 350))
     }
+    // Do NOT cache a timeout: the first launch on Windows can spend tens of
+    // seconds in an antivirus scan of the fresh backend. A cached false made
+    // every later request fail for the rest of the session (`API disconnected`).
+    apiReadyPromise = null
     return false
   })()
   return apiReadyPromise
@@ -144,11 +222,34 @@ function startApiServer(): void {
     : ['--port', String(API_PORT)]
   const cwd = isDev ? projectRoot : path.dirname(packagedBackend)
 
+  apiReadyPromise = null
+  apiStderrTail = ''
+  lastApiStatus = null
+  appendBackendLog(`starting: ${command} ${args.join(' ')} (packaged=${!isDev})`)
+
+  // In a packaged build a missing runtime must fail with the file list, not
+  // with a generic exit code. This is also the check that catches an installer
+  // or antivirus that removed the PyInstaller DLLs after the build.
+  if (!isDev) {
+    const missing = missingPackagedBackend(packagedBackend)
+    if (missing.length > 0) {
+      const detail = backendDetail(
+        `Packaged backend is incomplete: missing ${missing.join(', ')}. `
+        + 'Reinstall Phantom; if an antivirus removed the files, allow the app folder.',
+      )
+      console.error('[main] incomplete packaged backend:', missing.join(', '))
+      appendBackendLog(`incomplete backend: ${missing.join(', ')}`)
+      emitApiStatus({ state: 'error', detail })
+      return
+    }
+  }
+
   console.log(`[main] Starting API server: ${command} ${args.join(' ')}`)
   console.log(`[main] backend exists: ${existsSync(command)} (packaged=${!isDev})`)
 
+  let child: ChildProcess
   try {
-    apiProcess = spawn(command, args, {
+    child = spawn(command, args, {
       cwd,
       env: {
         ...process.env,
@@ -158,31 +259,52 @@ function startApiServer(): void {
       stdio: ['pipe', 'pipe', 'pipe'],
     })
   } catch (err) {
+    const detail = backendDetail(`backend failed to start: ${String(err)}`)
     console.error('[main] API spawn FAILED:', err)
-    mainWindow?.webContents.send('api-status', { state: 'error', detail: String(err) })
+    appendBackendLog(`spawn failed: ${String(err)}`)
+    emitApiStatus({ state: 'error', detail })
     return
   }
 
+  apiProcess = child
+
   // spawn() errors arrive ASYNC (ENOENT etc.) — surface them instead of
   // leaving the UI talking to a server that will never exist.
-  apiProcess.on('error', (err) => {
+  child.on('error', (err) => {
+    if (apiProcess === child) apiProcess = null
+    apiReadyPromise = null
+    const detail = backendDetail(`backend failed to start: ${err.message}`)
     console.error('[main] API process error:', err)
-    mainWindow?.webContents.send('api-status', { state: 'error', detail: String(err) })
+    appendBackendLog(`process error: ${err.message}`)
+    emitApiStatus({ state: 'error', detail })
   })
 
-  apiProcess.stdout?.on('data', (data: Buffer) => {
-    console.log(`[api] ${data.toString().trim()}`)
+  child.stdout?.on('data', (data: Buffer) => {
+    const text = data.toString().trim()
+    console.log(`[api] ${text}`)
+    appendBackendLog(`[stdout] ${text}`)
   })
 
-  apiProcess.stderr?.on('data', (data: Buffer) => {
-    console.error(`[api:err] ${data.toString().trim()}`)
+  child.stderr?.on('data', (data: Buffer) => {
+    const text = data.toString()
+    apiStderrTail = `${apiStderrTail}\n${text}`.slice(-4000)
+    console.error(`[api:err] ${text.trim()}`)
+    appendBackendLog(`[stderr] ${text.trim()}`)
   })
 
-  apiProcess.on('close', (code: number | null) => {
+  child.on('close', (code: number | null) => {
+    // A restart or app quit clears apiProcess first; that close is intentional
+    // and must not overwrite the status of the NEW backend with an old error.
+    if (apiProcess !== child) return
     console.log(`[main] API server exited with code ${code}`)
     apiProcess = null
     apiReadyPromise = null
-    mainWindow?.webContents.send('api-status', { state: 'exited', code })
+    appendBackendLog(`exited with code ${code}`)
+    emitApiStatus({
+      state: 'exited',
+      code,
+      detail: backendDetail(`backend exited (code ${code ?? 'unknown'})`),
+    })
   })
 }
 
@@ -260,6 +382,13 @@ function createWindow(): void {
     mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'))
   }
 
+  // Startup can fail before the renderer has attached its listener (missing
+  // backend, missing Python DLL). Replay the last status once the document is
+  // ready; App.tsx also asks for it explicitly via `get-api-status`.
+  mainWindow.webContents.on('did-finish-load', () => {
+    if (lastApiStatus) mainWindow?.webContents.send('api-status', lastApiStatus)
+  })
+
   mainWindow.on('closed', () => {
     mainWindow = null
   })
@@ -295,6 +424,22 @@ app.whenReady().then(() => {
       return
     }
     callback({ responseHeaders: { ...headers, 'Content-Security-Policy': [buildCsp()] } })
+  })
+
+  ipcMain.handle('get-api-status', () => lastApiStatus)
+  ipcMain.handle('restart-api', async () => {
+    const old = apiProcess
+    if (old) {
+      apiProcess = null
+      try { old.kill('SIGTERM') } catch { /* already gone */ }
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 3000)
+        old.once('close', () => { clearTimeout(timer); resolve() })
+      })
+      try { old.kill('SIGKILL') } catch { /* already gone */ }
+    }
+    startApiServer()
+    return waitForApiReady()
   })
 
   startApiServer()

@@ -27,17 +27,45 @@ import { ToastContainer } from '@/components/Toast'
 export default function App() {
   const { activeTab, setActiveTab, elapsed, setElapsed, setSettings, capabilities, setCapabilities } = useStore()
   const [backendError, setBackendError] = useState<string | null>(null)
+  const [restartingBackend, setRestartingBackend] = useState(false)
   const version = useAppVersion()
   const activity = useApiActivity()
   useApi(true)
 
-  // Surface backend lifecycle failures instead of a silent dead UI
+  // Surface backend lifecycle failures instead of a silent dead UI. Startup
+  // can fail before this listener exists, so ask main for the last status too.
   useEffect(() => {
-    window.phantom?.onApiStatus?.((s) => {
-      if (s.state === 'error') setBackendError(s.detail || 'backend failed to start')
-      else if (s.state === 'exited') setBackendError(`backend exited (code ${s.code})`)
-    })
+    let cancelled = false
+    const apply = (s: { state: string; detail?: string; code?: number | null } | null) => {
+      if (cancelled || !s) return
+      if (s.state === 'error' || s.state === 'exited') {
+        setBackendError(s.detail || `backend exited (code ${s.code ?? 'unknown'})`)
+      } else if (s.state === 'ready') {
+        setBackendError(null)
+      }
+    }
+    const unsubscribe = window.phantom?.onApiStatus?.(apply)
+    void window.phantom?.getApiStatus?.()?.then(apply).catch(() => undefined)
+    return () => {
+      cancelled = true
+      unsubscribe?.()
+    }
   }, [])
+
+  const restartBackend = async () => {
+    setRestartingBackend(true)
+    try {
+      const ready = await window.phantom?.restartApi?.()
+      if (ready) {
+        location.reload()
+        return
+      }
+      const s = await window.phantom?.getApiStatus?.()
+      setBackendError(s?.detail || 'backend did not become ready after restart')
+    } finally {
+      setRestartingBackend(false)
+    }
+  }
 
   // Hydrate settings from the backend at startup — the store starts with
   // defaults, so without this the saved WSL2/SSH config looked "lost" on
@@ -137,13 +165,15 @@ export default function App() {
         <p className="text-xs text-text-secondary max-w-lg text-center">
           The Python API process could not start (missing backend executable or a
           crash at boot). In dev, run <code className="text-phantom-cyan">python phantom/api/launcher.py --port 9876</code> and
-          check its output; in the packaged app reinstall Phantom.
+          check its output; in the packaged app use Restart backend, and if the
+          files are missing, reinstall Phantom.
         </p>
         <button
-          onClick={() => location.reload()}
-          className="mt-2 px-4 py-2 rounded bg-phantom-cyan/15 text-phantom-cyan text-sm hover:bg-phantom-cyan/25"
+          onClick={() => void restartBackend()}
+          disabled={restartingBackend}
+          className="mt-2 px-4 py-2 rounded bg-phantom-cyan/15 text-phantom-cyan text-sm hover:bg-phantom-cyan/25 disabled:opacity-50"
         >
-          Retry
+          {restartingBackend ? 'Restarting backend…' : 'Restart backend'}
         </button>
       </div>
     )

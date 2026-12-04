@@ -10,9 +10,19 @@ const api = {
   getApiUrl: (): Promise<string> => ipcRenderer.invoke('get-api-url'),
 
   /** Subscribe to backend lifecycle events (error / exit) from main */
-  onApiStatus: (cb: (s: { state: string; detail?: string; code?: number | null }) => void): void => {
-    ipcRenderer.on('api-status', (_e, status) => cb(status))
+  onApiStatus: (cb: (s: { state: string; detail?: string; code?: number | null }) => void): (() => void) => {
+    const handler = (_e: Electron.IpcRendererEvent, status: Parameters<typeof cb>[0]) => cb(status)
+    ipcRenderer.on('api-status', handler)
+    return () => ipcRenderer.removeListener('api-status', handler)
   },
+
+  /** Last backend lifecycle status, including a failure that happened before
+   *  this renderer finished loading. */
+  getApiStatus: (): Promise<{ state: string; detail?: string; code?: number | null } | null> =>
+    ipcRenderer.invoke('get-api-status'),
+
+  /** Stop and respawn the local backend (the error page's Retry action). */
+  restartApi: (): Promise<boolean> => ipcRenderer.invoke('restart-api'),
 
   /** Generic request to the Python API */
   request: (method: string, endpoint: string, body?: unknown): Promise<ApiResponse> =>

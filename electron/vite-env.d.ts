@@ -2,7 +2,9 @@
 
 interface PhantomApi {
   getApiUrl(): Promise<string>
-  onApiStatus(cb: (s: { state: string; detail?: string; code?: number | null }) => void): void
+  onApiStatus(cb: (s: { state: string; detail?: string; code?: number | null }) => void): () => void
+  getApiStatus(): Promise<{ state: string; detail?: string; code?: number | null } | null>
+  restartApi(): Promise<boolean>
   request(method: string, endpoint: string, body?: unknown): Promise<{ status: number; data: unknown }>
   get(endpoint: string): Promise<{ status: number; data: unknown }>
   post(endpoint: string, body?: unknown): Promise<{ status: number; data: unknown }>
