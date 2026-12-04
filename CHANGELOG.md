@@ -38,6 +38,15 @@ backend that exits on launch, and the error screen could not say why.
   remedy stayed on backend stdout. They are now an `error` event, and an error
   without a capability no longer renders as `[ERROR] None: …`.
 
+- **The mTLS certificate chain is complete.** OpenSSL 3.x (Python 3.13 on
+  Windows) aborts the handshake with "Missing Authority Key Identifier"
+  and "Path length given without key usage keyCertSign". The CA now
+  carries a SubjectKeyIdentifier and a KeyUsage with keyCertSign, the
+  server and client certificates carry an AuthorityKeyIdentifier
+  matching the CA SKI plus their own SubjectKeyIdentifier, and
+  on-disk server certificates without an AKI are regenerated from
+  the same CA.
+
 ### Release engineering
 
 - Desktop targets: NSIS `.exe` and MSI `.msi` on Windows, `.dmg` on macOS,

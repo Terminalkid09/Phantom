@@ -155,6 +155,24 @@ def server_cert_covers_host(cert_path: str, host: str) -> bool:
     return ip in san.get_values_for_type(x509.IPAddress)
 
 
+def _certificate_has_authority_key_identifier(cert_path: str) -> bool:
+    """Does this certificate carry an AuthorityKeyIdentifier?
+
+    OpenSSL 3.x (Python 3.13 on Windows) aborts the handshake with
+    "Missing Authority Key Identifier" when the issuer certificate
+    does not provide one, so pre-fix material must be regenerated.
+    """
+    try:
+        from cryptography import x509
+
+        with open(cert_path, "rb") as handle:
+            cert = x509.load_pem_x509_certificate(handle.read())
+        cert.extensions.get_extension_for_class(x509.AuthorityKeyIdentifier)
+        return True
+    except Exception:
+        return False
+
+
 def ensure_mtls_material(cert_directory: Optional[str] = None,
                          host: str = "localhost") -> dict[str, str]:
     """Create a private CA and server certificate for an mTLS listener.
@@ -186,6 +204,11 @@ def ensure_mtls_material(cert_directory: Optional[str] = None,
             .not_valid_before(datetime.now(timezone.utc) - timedelta(minutes=1))
             .not_valid_after(datetime.now(timezone.utc) + timedelta(days=3650))
             .add_extension(x509.BasicConstraints(ca=True, path_length=1), critical=True)
+            .add_extension(x509.KeyUsage(
+                digital_signature=True, content_commitment=False, key_encipherment=False,
+                data_encipherment=False, key_agreement=False, key_cert_sign=True,
+                crl_sign=True, encipher_only=False, decipher_only=False), critical=True)
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(ca_key.public_key()), critical=False)
             .sign(ca_key, hashes.SHA256())
         )
         with open(paths["ca_key"], "wb") as handle:
@@ -200,6 +223,11 @@ def ensure_mtls_material(cert_directory: Optional[str] = None,
 
     _server_missing = not (os.path.exists(paths["server_cert"])
                            and os.path.exists(paths["server_key"]))
+    if not _server_missing and not _certificate_has_authority_key_identifier(
+            paths["server_cert"]):
+        # material issued before the AKI fix has no AKI:
+        # the handshake would fail, so regenerate it from the same CA
+        _server_missing = True
     if (not _server_missing and host and host != "0.0.0.0"
             and not server_cert_covers_host(paths["server_cert"], host)):
         # reuse is only safe when the certificate still names the host
@@ -233,6 +261,8 @@ def ensure_mtls_material(cert_directory: Optional[str] = None,
             .not_valid_after(datetime.now(timezone.utc) + timedelta(days=825))
             .add_extension(x509.SubjectAlternativeName(names), critical=False)
             .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), critical=False)
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(server_key.public_key()), critical=False)
             .sign(ca_key, hashes.SHA256())
         )
         with open(paths["server_key"], "wb") as handle:
@@ -274,6 +304,8 @@ def issue_client_certificate(beacon_id: str,
         .not_valid_before(datetime.now(timezone.utc) - timedelta(minutes=1))
         .not_valid_after(datetime.now(timezone.utc) + timedelta(days=825))
         .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH]), critical=False)
+        .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), critical=False)
+        .add_extension(x509.SubjectKeyIdentifier.from_public_key(client_key.public_key()), critical=False)
         .sign(ca_key, hashes.SHA256())
     )
     cert_pem = client_cert.public_bytes(serialization.Encoding.PEM).decode()

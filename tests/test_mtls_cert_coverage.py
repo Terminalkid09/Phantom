@@ -89,6 +89,69 @@ class TestServerCertCoverage(unittest.TestCase):
         self.assertFalse(server_cert_covers_host(
             os.path.join(self.tmp, "missing.crt"), "localhost"))
 
+    def test_certificates_carry_key_identifiers(self):
+        from cryptography import x509
+        from phantom.utils.beacon_auth import issue_client_certificate
+
+        paths = ensure_mtls_material(self.tmp, "127.0.0.1")
+        with open(paths["ca_cert"], "rb") as handle:
+            ca_cert = x509.load_pem_x509_certificate(handle.read())
+        ca_ski = ca_cert.extensions.get_extension_for_class(
+            x509.SubjectKeyIdentifier).value.digest
+        ca_usage = ca_cert.extensions.get_extension_for_class(x509.KeyUsage).value
+        self.assertTrue(ca_usage.key_cert_sign)
+        with open(paths["server_cert"], "rb") as handle:
+            server_cert = x509.load_pem_x509_certificate(handle.read())
+        server_aki = server_cert.extensions.get_extension_for_class(
+            x509.AuthorityKeyIdentifier).value
+        self.assertEqual(server_aki.key_identifier, ca_ski)
+        server_ski = server_cert.extensions.get_extension_for_class(
+            x509.SubjectKeyIdentifier).value
+        self.assertEqual(server_ski.digest, x509.SubjectKeyIdentifier.from_public_key(
+            server_cert.public_key()).digest)
+        material = issue_client_certificate("B-IDS", self.tmp)
+        client_cert = x509.load_pem_x509_certificate(
+            material["client_cert_pem"].encode("ascii"))
+        client_aki = client_cert.extensions.get_extension_for_class(
+            x509.AuthorityKeyIdentifier).value
+        self.assertEqual(client_aki.key_identifier, ca_ski)
+        client_ski = client_cert.extensions.get_extension_for_class(
+            x509.SubjectKeyIdentifier).value
+        self.assertIsNotNone(client_ski)
+
+    def test_server_cert_without_aki_is_regenerated(self):
+        from datetime import datetime, timedelta, timezone
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        from cryptography.x509.oid import NameOID
+
+        directory = self.tmp
+        os.makedirs(directory, exist_ok=True)
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "old")])
+        now = datetime.now(timezone.utc)
+        cert = (x509.CertificateBuilder()
+                .subject_name(name).issuer_name(name)
+                .public_key(key.public_key())
+                .serial_number(x509.random_serial_number())
+                .not_valid_before(now - timedelta(minutes=1))
+                .not_valid_after(now + timedelta(days=1))
+                .sign(key, hashes.SHA256()))
+        with open(os.path.join(directory, "server_cert"), "wb") as handle:
+            handle.write(cert.public_bytes(serialization.Encoding.PEM))
+        with open(os.path.join(directory, "server_key"), "wb") as handle:
+            handle.write(key.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.TraditionalOpenSSL,
+                serialization.NoEncryption(),
+            ))
+        paths = ensure_mtls_material(directory)
+        with open(paths["server_cert"], "rb") as handle:
+            cert2 = x509.load_pem_x509_certificate(handle.read())
+        self.assertIsNotNone(cert2.extensions.get_extension_for_class(
+            x509.AuthorityKeyIdentifier))
+
 
 if __name__ == "__main__":
     unittest.main()
