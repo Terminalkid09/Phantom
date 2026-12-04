@@ -126,21 +126,18 @@ class TestRunCommand:
         session.history = []
         session.results = {}
 
-    def test_run_command_adds_to_history(self, monkeypatch):
-        """run_command should add the executed command to session history."""
-        monkeypatch.setattr(
-            subprocess,
-            "Popen",
-            lambda *args, **kwargs: MagicMock(
-                stdout=[],
-                poll=lambda: 0,
-                wait=lambda: 0,
-            ),
-        )
+    def test_run_command_adds_to_history(self):
+        """run_command should add the executed command to session history.
+
+        Real subprocess: the command must actually run (no mocked Popen),
+        so a regression in the Popen wiring is caught instead of hidden.
+        """
+        import sys as _sys
         session.history = []
-        run_command("whoami")
+        cmd = f"{_sys.executable} -c \"print('hi')\""
+        run_command(cmd)
         assert len(session.history) == 1
-        assert "whoami" in session.history[0]
+        assert cmd in session.history[0]
 
     def test_run_command_blocks_out_of_scope_target(self, monkeypatch, capsys):
         """run_command should reject targets outside the configured scope."""
@@ -221,17 +218,17 @@ class TestRunCommand:
                     assert output == ""
                     mock_process.kill.assert_called()
 
-    def test_run_command_allows_empty_target_ip(self, monkeypatch):
-        """run_command should allow execution when target_ip is empty."""
-        mock_process = MagicMock()
-        mock_process.stdout = ["output\n"]
-        mock_process.poll = MagicMock(return_value=0)
-        mock_process.wait = MagicMock()
+    def test_run_command_allows_empty_target_ip(self):
+        """run_command should allow execution when target_ip is empty.
 
-        with patch.object(subprocess, "Popen", return_value=mock_process):
-            # Don't pass target_ip - should work fine
-            output = run_command("date")
-            assert "output" in output
+        Real subprocess: the command must actually run and its stdout must
+        reach the caller, instead of a mocked process.
+        """
+        import sys as _sys
+        # Don't pass target_ip - should work fine
+        output = run_command(
+            f"{_sys.executable} -c \"print('output')\"")
+        assert "output" in output
 
 
 class TestRunCommands:
