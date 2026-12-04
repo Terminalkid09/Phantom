@@ -123,6 +123,16 @@ def _blocked_preflight(goal: str, resolved: List[str], message: str,
     the outcome vocabulary drifts apart again.
     """
     notifier.error(message, hint=hint)
+    # The refusal reason must reach the event stream too: the CLI reads the
+    # notifier, but the Electron panel only sees events, so it used to show
+    # "blocked before start (prerequisite missing)" with no cause and no
+    # remedy. One `error` event carries both.
+    if on_event is not None:
+        try:
+            on_event("error", {"detail": f"{message} {hint}".strip(),
+                               "outcome": "blocked_preflight"})
+        except Exception:
+            pass
     for _t in resolved:
         _announce_outcome(goal, "blocked_preflight", _t, {}, on_event)
     return {

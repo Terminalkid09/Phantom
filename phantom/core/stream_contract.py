@@ -97,6 +97,16 @@ def _tag(data: dict) -> str:
     return f"[{target}] " if target else ""
 
 
+def _cap(data: dict) -> str:
+    """Prefix `capability: ` only when there is one.
+
+    The preflight refusal has no capability, and the old format printed
+    `[ERROR] None: …` in the panel.
+    """
+    cap = data.get("capability")
+    return f"{cap}: " if cap else ""
+
+
 def _clip(value: Any, limit: int = 200) -> str:
     text = str(value or "").replace("\n", " ").strip()
     return text[:limit]
@@ -233,17 +243,18 @@ def _r_llm_refused(d: dict) -> List[str]:
 
 
 def _r_blocked(d: dict) -> List[str]:
-    return [f"[!] Blocked {_tag(d)}{d.get('capability')}: "
+    return [f"[!] Blocked {_tag(d)}{_cap(d)}"
             f"{_clip(d.get('reason'), 140)}"]
 
 
 def _r_failed(d: dict) -> List[str]:
     reason = _first(d.get("reason"), d.get("output"), "execution failed")
-    return [f"[ERROR] Failed: {_tag(d)}{d.get('capability')} — {reason}"]
+    cap = d.get("capability")
+    return [f"[ERROR] Failed: {_tag(d)}{cap + ' ' if cap else ''}— {reason}"]
 
 
 def _r_error(d: dict) -> List[str]:
-    return [f"[ERROR] {_tag(d)}{d.get('capability')}: "
+    return [f"[ERROR] {_tag(d)}{_cap(d)}"
             f"{_first(d.get('detail'), d.get('reason'), 'error')}"]
 
 
